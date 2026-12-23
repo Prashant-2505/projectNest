@@ -1,32 +1,35 @@
 import connectToDb from "../../../../database";
 import ProjectModel from "../../../../model/projectModel";
 
-export default async function POST(req, res) {
-    try {
-        await connectToDb()
+export default async function handler(req, res) {
+  try {
+    await connectToDb();
 
-        const { leaderId } = req.body
-        const existingProject = await ProjectModel.find({leader: leaderId})
-        .select('name _id') // Select only name and _id fields
-        .populate('leader', '-password');
-        if (!existingProject) {
-            return res.json({
-                success: false,
-                message: "No project found"
-            })
-        }
-        else {
-            return res.json({
-                success: true,
-                message: " project found",
-                existingProject
-            })
-        }
-    } catch (error) {
-        console.log(error)
-        return res.json({
-            success: false,
-            message: "No project found"
-        })
+    const { leaderId } = req.body;
+    if (!leaderId) {
+      return res.json({
+        success: false,
+        message: "Leader ID is required",
+        existingProject: [],
+      });
     }
+
+    const existingProject = await ProjectModel.find({ leader: leaderId })
+      .populate("leader", "name email pic")
+      .populate("task", "finishedDate complete")
+      .sort({ createdAt: -1 });
+
+    return res.json({
+      success: true,
+      message: existingProject.length > 0 ? "Projects found" : "No projects found",
+      existingProject,
+    });
+  } catch (error) {
+    console.error("Get leader projects error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Error fetching projects",
+      existingProject: [],
+    });
+  }
 }
