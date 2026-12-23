@@ -1,73 +1,69 @@
-import ChatSection from '@/components/ChatSection';
-import SideBar from '@/components/SideBar'
-import { useRouter, useSearchParams } from 'next/navigation';
-import React, { useEffect, useState } from 'react'
-import { useAuth } from '../../context/Auth';
+import React, { useMemo } from "react";
+import Link from "next/link";
+import { useRouter } from "next/router";
+import { ArrowLeft } from "lucide-react";
+import WorkspaceLayout from "@/components/WorkspaceLayout";
+import ChatSection from "@/components/ChatSection";
+import Avatar from "@/components/Avatar";
+import { useAuth } from "../../context/Auth";
+import { useProject } from "../../context/ProjectContext";
 
 const Chat = () => {
+  const router = useRouter();
+  const [userAuth] = useAuth();
+  const [projectContext] = useProject();
 
-    const route = useRouter()
-    const searchParams = useSearchParams();
-    const id = searchParams.get('id');
-    const chatId = searchParams.get('chatId');
-    const receiverId = searchParams.get('receiverId');
-    console.log(receiverId)
-    console.log(chatId)
+  const id = typeof router.query.id === "string" ? router.query.id : "";
+  const chatId = typeof router.query.chatId === "string" ? router.query.chatId : "";
+  const receiverId =
+    typeof router.query.receiverId === "string" ? router.query.receiverId : "";
 
-    const [userAuth] = useAuth()
-
-
-
-
-    // sidebar states
-    const [showProject, setShowProject] = useState(false);
-    const [showTeam, setShowTeam] = useState(false);
-    const [showTasks, setShowTasks] = useState(false);
-    const [showTickets, setShowTickets] = useState(false);
-    const [showMeetRoom, setShowMeetRoom] = useState(false);
-
-
-    useEffect(() => {
-        if (showProject) {
-            route.push(`/project?id=${id}`)
-        }
-        if (showTasks) {
-            route.push(`/task?id=${id}`)
-        }
-        if (showTeam) {
-            route.push(`/team?id=${id}`)
-        }
-        if (showTickets) {
-            route.push(`/ticket?id=${id}`)
-        }
-        if (showMeetRoom) {
-            route.push(`/meetRoom?id=${id}`)
-        }
-    }, [showProject, showTasks, showTeam, showTickets, showMeetRoom])
-
+  const recipient = useMemo(() => {
+    if (!receiverId || !Array.isArray(projectContext?.member)) return null;
     return (
-        <>
-            <div className='py-2 pl-[6rem] h-[100vh] bg-primaryBg pr-4'>
-                <div className=" bg-primaryText h-full w-full  rounded-md ">
+      projectContext.member.find((m) => String(m._id) === String(receiverId)) || null
+    );
+  }, [receiverId, projectContext?.member]);
 
-                    <div className="header text-center font-semibold capitalize text-2xl border-2 py-4 h-[10%]">Chat or Discuss idea here
-                    </div>
+  return (
+    <WorkspaceLayout title={recipient ? `Chat with ${recipient.name}` : "Chat"} projectId={id}>
+      <div className="pn-card overflow-hidden flex flex-col h-[calc(100vh-8rem)] lg:h-[calc(100vh-4.5rem)] min-h-[480px]">
+        {/* Chat Header */}
+        <div className="px-4 sm:px-6 py-3.5 bg-white border-b border-surface-border flex items-center gap-3">
+          <Link
+            href={id ? `/team?id=${id}` : "/"}
+            className="p-2 -ml-2 rounded-xl text-ink-muted hover:text-ink-primary hover:bg-surface-subtle transition-colors"
+            aria-label="Back to team"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </Link>
+          <Avatar
+            name={recipient?.name || "Teammate"}
+            email={recipient?.email}
+            src={recipient?.pic}
+            size="sm"
+          />
+          <div className="min-w-0">
+            <h1 className="font-semibold text-sm text-ink-primary truncate">
+              {recipient?.name || "Team Conversation"}
+            </h1>
+            <p className="text-xs text-ink-muted truncate">
+              {recipient?.email || "Direct message"}
+            </p>
+          </div>
+        </div>
 
-                    <div className=' h-[90%]'>
-                        <ChatSection mainUserId={userAuth?.user?.id} otherUserId={receiverId} chatId={chatId} />
-                    </div>
-                </div>
-            </div>
+        {/* Feed & Input */}
+        <div className="flex-1 min-h-0">
+          <ChatSection
+            mainUserId={userAuth?.user?.id}
+            otherUserId={receiverId}
+            chatId={chatId}
+          />
+        </div>
+      </div>
+    </WorkspaceLayout>
+  );
+};
 
-            <SideBar
-                setShowProject={setShowProject}
-                setShowTeam={setShowTeam}
-                setShowTasks={setShowTasks}
-                setShowTickets={setShowTickets}
-                setShowMeetRoom={setShowMeetRoom}
-            />
-        </>
-    )
-}
-
-export default Chat
+export default Chat;

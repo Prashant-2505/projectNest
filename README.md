@@ -1,40 +1,40 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# ProjectNest
+
+ProjectNest is a centralized team workspace for organizing group projects, delegating tasks, reviewing deliverables, managing team access, and chatting in real time.
+
+## Key Features
+
+- **Landing & Role-Based Auth**: Email/password and Google Sign-In (Firebase) with JWT httpOnly cookie sessions for both **Team Leaders** and **Team Members**, plus pre-filled demo access (`/dummyPage`).
+- **Projects Dashboard**: Searchable card grid showing progress bars, task completion counts, team size, technology tags, and one-click Project ID copying.
+- **Project Overview**: KPI metrics (completion %, active tasks, pending reviews, team size), brief, tech stack, reference link, recent tasks preview, invite box, and confirmed project deletion.
+- **Task Board & List View**: Switch between Kanban Board (`In Progress`, `In Review`, `Completed`) and sortable List views, filter by status/priority/search, overdue deadline alerts, leader feedback comments, revision requests, and approval workflows.
+- **Team Directory & Access Control**: Invite collaborators by sharing a 24-character Project ID, receive real-time join requests via Socket.IO, approve or decline requests, remove members, and launch direct messages.
+- **Real-Time Chat**: Direct messaging powered by Socket.IO and MongoDB with timestamps, message deduplication, and empty states.
+- **Meeting Hub**: Generate instant browser-based video rooms or schedule team syncs with unique shareable links per project.
+- **Profile Management**: Update display name and avatar URL with live initials fallback.
+
+## Environment Variables
+
+Create a `.env.local` file in the repository root:
+
+```env
+MONGO_URI=your_mongodb_connection_string
+JWT_SECRET=your_strong_jwt_secret
+NEXT_PUBLIC_FIREBASE_API_KEY=your_firebase_web_api_key
+```
 
 ## Getting Started
 
-First, run the development server:
-
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-You can start editing the page by modifying `pages/index.js`. The page auto-updates as you edit the file.
+## Production Build
 
-[API routes](https://nextjs.org/docs/api-routes/introduction) can be accessed on [http://localhost:3000/api/hello](http://localhost:3000/api/hello). This endpoint can be edited in `pages/api/hello.js`.
-
-The `pages/api` directory is mapped to `/api/*`. Files in this directory are treated as [API routes](https://nextjs.org/docs/api-routes/introduction) instead of React pages.
-
-This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js/) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
+```bash
+npm run build
+npm start
+```

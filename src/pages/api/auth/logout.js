@@ -1,7 +1,13 @@
-export default async function (req, res) {
-    // Set the cookie to null to delete it
-    res.setHeader('Set-Cookie', 'token=; Path=/api/auth; Domain=localhost; Max-Age=0');
+import { serialize } from "cookie";
 
-    // Send a response indicating successful deletion of the cookie
-    res.status(200).json({success:true, message: "Cookie deleted successfully" });
+export default async function handler(req, res) {
+  const cookieSerialized = serialize("token", "", {
+    httpOnly: true,
+    path: "/",
+    sameSite: "lax",
+    maxAge: 0,
+  });
+
+  res.setHeader("Set-Cookie", cookieSerialized);
+  return res.status(200).json({ success: true, message: "Signed out successfully" });
 }

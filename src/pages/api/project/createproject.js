@@ -2,57 +2,53 @@ import connectToDb from "../../../../database";
 import ProjectModel from "../../../../model/projectModel";
 import UserModel from "../../../../model/userModel";
 
-export default async function POST(req, res) {
-    try {
-        // Destructure request body
-        const { projectName, projectDescription, projectLink, projectLeader, projectTech } = req.body;
-       console.log(projectLink)
-        // Connect to the database
-        await connectToDb();
+export default async function handler(req, res) {
+  try {
+    const { projectName, projectDescription, projectLink, projectLeader, projectTech } =
+      req.body;
 
-        // Check if required fields are provided
-        if (!projectName || !projectDescription || !projectLeader) {
-            return res.status(400).json({
-                success: false,
-                message: "Fill all required fields"
-            });
-        }
+    await connectToDb();
 
-        // Check if the project already exists
-        const existingProject = await ProjectModel.findOne({ name: projectName });
-        if (existingProject) {
-            return res.json({
-                success: false,
-                message: "Project already exists. Please enter using Project Id"
-            });
-        }
-
-        // Create a new project
-        const newProject = await ProjectModel.create({
-            name: projectName,
-            description: projectDescription,
-            leader: projectLeader,
-            tech: projectTech,
-            link: projectLink
-        });
-
-        // Update user's projects array
-        await UserModel.findByIdAndUpdate(projectLeader, {
-            $push: { projects: newProject._id } // Push new project ID to projects array
-        });
-
-        // Respond with success message and new project data
-        return res.status(201).json({
-            success: true,
-            message: "Project created successfully",
-            newProject
-        });
-
-    } catch (error) {
-        console.error(error);
-        return res.status(500).json({
-            success: false,
-            message: "Server error while creating project"
-        });
+    if (!projectName?.trim() || !projectDescription?.trim() || !projectLeader) {
+      return res.status(400).json({
+        success: false,
+        message: "Please fill all required fields",
+      });
     }
+
+    const existingProject = await ProjectModel.findOne({
+      name: projectName.trim(),
+      leader: projectLeader,
+    });
+    if (existingProject) {
+      return res.json({
+        success: false,
+        message: "You already have a project with this name.",
+      });
+    }
+
+    const newProject = await ProjectModel.create({
+      name: projectName.trim(),
+      description: projectDescription.trim(),
+      leader: projectLeader,
+      tech: Array.isArray(projectTech) ? projectTech : [],
+      link: (projectLink || "").trim(),
+    });
+
+    await UserModel.findByIdAndUpdate(projectLeader, {
+      $addToSet: { projects: newProject._id },
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Project created successfully",
+      newProject,
+    });
+  } catch (error) {
+    console.error("Create project error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server error while creating project",
+    });
+  }
 }

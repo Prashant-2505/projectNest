@@ -1,28 +1,47 @@
-'use client'
+'use client';
 import { createContext, useContext, useEffect, useState } from "react";
 import { io } from "socket.io-client";
 
 const SocketContext = createContext(null);
 
 export const useSocket = () => {
-    const socket = useContext(SocketContext)
-    return socket
-}
+  return useContext(SocketContext);
+};
 
-export const SocketProvider = (props) => {
-  const { children } = props;
+export const SocketProvider = ({ children }) => {
   const [socket, setSocket] = useState(null);
 
   useEffect(() => {
-    const connection = io();
-    console.log(connection)
-    setSocket(connection);
-  }, []);
+    let active = true;
+    let connection = null;
 
-  socket?.on('connect_error', async (err) => {
-    console.log("Error establishing socket", err)
-    await fetch('/api/socket')
-  })
+    const initSocket = async () => {
+      try {
+        await fetch("/api/socket");
+      } catch {
+        // Ignore if endpoint unavailable during static/offline preview
+        return;
+      }
+
+      if (!active) return;
+
+      connection = io({
+        reconnectionAttempts: 5,
+        reconnectionDelay: 1500,
+      });
+
+      setSocket(connection);
+    };
+
+    initSocket();
+
+    return () => {
+      active = false;
+      if (connection) {
+        connection.disconnect();
+      }
+    };
+  }, []);
 
   return (
     <SocketContext.Provider value={socket}>{children}</SocketContext.Provider>

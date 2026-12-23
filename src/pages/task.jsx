@@ -1,726 +1,1169 @@
-import SideBar from '@/components/SideBar';
-import React, { useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { Search } from 'lucide-react';
-import axios from 'axios';
-import { useProject } from '../../context/ProjectContext';
-import { Button, Checkbox, Spinner, useDisclosure, useToast } from '@chakra-ui/react'
-import { useAuth } from '../../context/Auth';
-import moment from 'moment';
-import Select from 'react-select';
+import React, { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/router";
+import axios from "axios";
+import moment from "moment";
 import {
-    Modal,
-    ModalOverlay,
-    ModalContent,
-    ModalHeader,
-    ModalFooter,
-    ModalBody,
-    ModalCloseButton,
-} from '@chakra-ui/react'
-import Link from 'next/link';
-import verifyAuth from '../../middleware/verifyAuth';
-
-const Task = () => {
-    const { isOpen, onOpen, onClose } = useDisclosure()
-
-    const router = useRouter()
-    const toast = useToast()
-    const [projectContext, setProjectContext] = useProject();
-    const [userAuth] = useAuth()
-    const route = useRouter();
-    const searchParams = useSearchParams();
-    const id = searchParams.get('id');
-
-    const [createTask, setCreateTask] = useState(false);
-
-    // Sidebar states
-    const [showProject, setShowProject] = useState(false);
-    const [showTeam, setShowTeam] = useState(false);
-    const [showTasks, setShowTasks] = useState(false);
-    const [showTickets, setShowTickets] = useState(false);
-    const [showMeetRoom, setShowMeetRoom] = useState(false);
-
-    //  user search states
-    const [searchQuery, setSearchQuery] = useState('');
-    const [searchResults, setSearchResults] = useState([]);
-    const [showSearchResults, setShowSearchResults] = useState(false); // State to control visibility of search results
-
-    // task states
-    const [taskId, setTaskId] = useState({})
-    const [taskName, setTaskName] = useState("")
-    const [taskDescription, setTaskDescription] = useState("")
-    const [assignedMembers, setAssignedMembers] = useState({})
-    const [deadLine, setDeadLine] = useState("")
-    const [priority, setPriority] = useState("")
-    const [taskComment, setTaskComment] = useState("")
-    const [taskLink, setTaskLink] = useState("")
-
-    const [underReview, setUnderReview] = useState(false)
-
-    const [taskCompleted, setTaskCompleted] = useState(projectContext?.task?.finishedDate ? true : false)
-
-
-    const [showDetails, setShowDetails] = useState(null)
-
-    const [loading, setLoading] = useState(false)
-
-    const handleTaskUpdate = async (id) => {
-        try {
-            const { data } = await axios.post(
-                '/api/task/updateTaskCompleted',
-                { finishedDate: moment().format('MMMM D, YYYY'), taskId: id },
-                {
-                    headers: {
-                        "Content-type": "application/json"
-                    },
-                }
-            );
-            if (data.success) {
-                toast({
-                    title: 'Task finished',
-                    description: "Task is under review.",
-                    status: 'success',
-                    duration: 9000,
-                    isClosable: true,
-                });
-
-                setProjectContext(prevState => ({
-                    ...prevState,
-                    task: prevState.task.map(taskItem => {
-                        if (taskItem._id === id) {
-                            return {
-                                ...taskItem,
-                                finishedDate: moment().format('MMMM D, YYYY')
-                            };
-                        }
-                        return taskItem;
-                    })
-                }));
-
-
-                setUnderReview(true);
-            }
-        } catch (error) {
-            console.error("Error updating task:", error);
-            // Handle error if necessary
-        }
-    }
-
-
-
-
-    const [fetchTaskFlag, setFetchTaskFlag] = useState(false)
-    // member search feature
-    useEffect(() => {
-        if (!projectContext?.member) return;
-        const filteredMembers = projectContext.member.filter((member) =>
-            member.name.toLowerCase().includes(searchQuery.toLowerCase())
-        );
-        setSearchResults(filteredMembers);
-        setShowSearchResults(!!searchQuery && !!filteredMembers.length);
-    }, [searchQuery, projectContext?.member]);
-
-    // side bar feature
-    useEffect(() => {
-        if (showProject) {
-            route.push(`/project?id=${id}`);
-        }
-        if (showTasks) {
-            route.push(`/task?id=${id}`);
-        }
-        if (showTeam) {
-            route.push(`/team?id=${id}`);
-        }
-        if (showTickets) {
-            route.push(`/ticket?id=${id}`);
-        }
-        if (showMeetRoom) {
-            route.push(`/meetRoom?id=${id}`);
-        }
-    }, [showProject, showTasks, showTeam, showTickets, showMeetRoom]);
-
-
-    const addTask = async () => {
-        setLoading(true);
-        if (!taskName || !taskDescription || !taskLink || !assignedMembers || !deadLine || !priority) {
-            toast({
-                title: 'Please fill all required fields.',
-                status: 'warning',
-                duration: 3000,
-                isClosable: true,
-            })
-            setLoading(false)
-            setCreateTask(false)
-        }
-        const { data } = await axios.post('/api/task/addTask', { taskName, taskDescription, taskLink, assignedMembers, deadLine, priority, projectId: id }, {
-            headers: {
-                "Content-Type": "application/json"
-            }
-        });
-        if (data.success) {
-            toast({
-                title: 'Task Created.',
-                status: 'success',
-                duration: 3000,
-                isClosable: true,
-            })
-
-            setFetchTaskFlag(!fetchTaskFlag)
-            setLoading(false)
-            setCreateTask(false)
-
-            // resting task state
-            setTaskName("")
-            setTaskDescription("")
-            setTaskLink("")
-            setPriority("")
-            setDeadLine("")
-            setAssignedMembers("")
-        }
-    }
-
-    const fetchTask = async () => {
-        try {
-            const { data } = await axios.get(`/api/task/fetchTask?id=${id}`);
-            if (data.success) {
-                const fetchedTasks = data.tasks;
-                setProjectContext({ ...projectContext, task: fetchedTasks });
-            }
-        } catch (error) {
-            console.error("Error:", error);
-            toast({
-                title: 'An error occurred.',
-                status: 'error',
-                duration: 3000,
-                isClosable: true,
-            });
-        }
-    };
-
-    const deleteTask = async (taskId) => {
-        try {
-            // For testing purposes, you can use console.log instead of alert
-
-            // Send delete request to the server using axios
-            const response = await axios.delete(`/api/task/deleteTask?taskId=${taskId}`, {
-                headers: { 'Content-Type': 'application/json' }
-            });
-
-            setProjectContext(prevContext => ({
-                ...prevContext,
-                task: prevContext.task.filter(task => task._id !== taskId)
-            }));
-
-            // Optionally, you can perform any other updates or UI changes here
-
-        } catch (error) {
-            console.error('Error deleting task:', error);
-            // Handle error, show a message, or perform any necessary actions
-        }
-    }
-
-
-    useEffect(() => {
-        fetchTask()
-    }, [fetchTaskFlag, id])
-
-
-    // fetching task for member
-    const [tasksForMember, setTasksForMember] = useState([]);
-    useEffect(() => {
-        if (userAuth?.user?.leader === false) {
-            const filteredTasks = projectContext?.task?.filter(task => task.assignedMember._id === userAuth?.user?.id);
-            setTasksForMember(filteredTasks);
-        }
-    }, [userAuth?.user?.id, projectContext?.task]);
-
-
-    //  leader function
-    const addCommentToTask = async () => {
-        const { data } = await axios.post('/api/task/addComment/',
-            { taskId, taskComment },
-            { headers: { 'Content-Type': 'application/json' } }
-        );
-        if (data.success) {
-            toast({
-                title: 'Comment added.',
-                status: 'success',
-                duration: 3000,
-                isClosable: true,
-            })
-
-        }
-        else {
-            toast({
-                title: 'SOmething went wrong while adding comment',
-                status: 'error',
-                duration: 3000,
-                isClosable: true,
-            })
-        }
-    }
-
-    // removing rask submit request or finished date after getting reviewd by leader
-    const removeSubmitRequest = async (id) => {
-        try {
-            const { data } = await axios.post(
-                '/api/task/updateTaskCompleted',
-                { finishedDate: " ", taskId: id, removeSubmitRequest: true },
-                {
-                    headers: {
-                        "Content-type": "application/json"
-                    },
-                }
-            );
-            if (data.success) {
-
-                setProjectContext(prevState => ({
-                    ...prevState,
-                    task: prevState.task.map(taskItem => {
-                        if (taskItem._id === id) {
-                            return {
-                                ...taskItem,
-                                finishedDate: " ",
-                                comment: null
-                            };
-                        }
-                        return taskItem;
-                    })
-                }));
-
-                setUnderReview(false);
-            }
-        } catch (error) {
-            console.error("Error updating task:", error);
-            // Handle error if necessary
-        }
-    }
-
-    // handle task completeion by leader
-    const handleTaskCompletion = async (id) => {
-        const { data } = await axios.post('/api/task/updateTaskCompleted', {
-            taskId: id,
-            completion_Date: moment().format('MMMM D, YYYY'),
-
-        },
-            {
-                headers: {
-                    "Content-type": "application/json"
-                },
-            })
-        if (data.success) {
-            toast({
-                title: 'Task completed',
-                description: "Task is finished by Leader.",
-                status: 'success',
-                duration: 9000,
-                isClosable: true,
-            });
-            setProjectContext(prevState => ({
-                ...prevState,
-                task: prevState.task.map(taskItem => {
-                    if (taskItem._id === id) {
-                        return {
-                            ...taskItem,
-                            complete: moment().format('MMMM D, YYYY')
-                        };
-                    }
-                    return taskItem;
-                })
-            }));
-        }
-        else {
-            toast({
-                description: "Something went wrong.",
-                status: 'error',
-                duration: 9000,
-                isClosable: true,
-            });
-        }
-    }
-
-    const options = [
-        { value: 'low', label: 'Low' },
-        { value: 'medium', label: 'Medium' },
-        { value: 'high', label: 'High' }
-    ];
-
-
-    // check auth
-    useEffect(() => {
-        const fetchData = async () => {
-
-            try {
-                const isValid = await verifyAuth(userAuth?.user);
-                if (isValid && !isValid) {
-                    router.push('/Login');
-                }
-            } catch (error) {
-                router.push('/Login');
-            }
-
-
-        };
-
-        fetchData();
-    }, [userAuth]);
-
-
-    return (
-        <div className="py-2 pl-[6rem] h-[100vh] bg-primaryBg pr-4 overflow-scroll hide-scrollbar">
-
-
-            <div className=" min-h-[100vh] wfull bg-primaryText p-4 rounded-md">
-                <div className="flex justify-between">
-                    <h1 className="text-2xl font-bold mb-4">My Tasks</h1>
-                    {userAuth?.user?.leader && <button onClick={() => setCreateTask(!createTask)} className=" bg-blue-300 p-2 rounded-sm mb-4">
-                        Create a task
-                    </button>}
-                </div>
-
-                {
-                    userAuth?.user?.leader
-                        ?
-                        createTask
-                            ?
-                            (          // task creation by leader
-                                <div className=" min-h-[16rem] w-full bg-slate-300 mt-2 p-2 text-center">
-                                    <input
-                                        value={taskName}
-                                        onChange={(e) => setTaskName(e.target.value)}
-                                        className=" p-2 rounded-sm w-full outline-none"
-                                        placeholder="enter name"
-                                        type="text"
-                                    />
-
-                                    <textarea
-                                        value={taskDescription}
-                                        onChange={(e) => setTaskDescription(e.target.value)}
-                                        className=" p-2 rounded-sm w-full outline-none mt-2"
-                                        placeholder="enter description"
-                                        type="text"
-                                    />
-
-                                    <div className=' w-full flex items-center gap-2 mt-2'>
-                                        <label className='w-[20%]'>Link </label>
-                                        <input
-                                            className=" p-2 rounded-sm  outline-none w-[100%]"
-                                            value={taskLink}
-                                            onChange={(e) => setTaskLink(e.target.value)}
-                                            type="text"
-                                        />
-                                    </div>
-
-                                    <div className=' w-full flex items-center gap-2 mt-2'>
-                                        <label className='w-[20%]'>Priority </label>
-                                        <Select className='w-full outline-none'
-                                            onChange={(selectedOption) => setPriority(selectedOption.value)}
-                                            options={options}
-                                            placeholder='Select option'
-                                        />
-
-                                    </div>
-
-                                    <div className=' w-full flex items-center gap-2 mt-2'>
-                                        <label className='w-[20%]'>DeadLine </label>
-                                        <input
-                                            className=" p-2 rounded-sm w-[100%] outline-none"
-                                            value={deadLine}
-                                            onChange={(e) => setDeadLine(e.target.value)}
-                                            type="date"
-                                        />
-                                    </div>
-
-                                    <div className=" flex items-center w-full gap-2 mt-2">
-                                        <p className=" w-[20%]">Assigned</p>
-                                        <div className=" w-full flex justify-center items-center bg-primaryText px-2">
-                                            <input
-                                                className=" p-2 rounded-sm w-[100%] outline-none"
-                                                placeholder="Search member"
-                                                type="search"
-                                                value={searchQuery}
-                                                onChange={(e) => setSearchQuery(e.target.value)}
-                                            />
-                                            <Search />
-                                        </div>
-                                    </div>
-
-                                    {/* Display search results */}
-                                    {showSearchResults && (
-                                        <ul  >
-                                            {searchResults.map((member) => (
-                                                <li
-                                                    onClick={() => { setAssignedMembers(member._id), setSearchQuery(member.name) }}
-                                                    className=' bg-red-300 mt-2 py-2 rounded-sm hover:bg-red-400 duration-150 ease-in-out cursor-pointer'
-                                                    key={member._id}>{member.name}</li>
-                                            ))}
-                                        </ul>
-                                    )}
-
-                                    <button
-                                        onClick={addTask}
-                                        className=" bg-primaryBg text-primaryText px-8 py-2 rounded mt-4">
-                                        {loading ? <Spinner
-                                            thickness='4px'
-                                            speed='0.65s'
-                                            emptyColor='gray.200'
-                                            color='blue.500'
-                                        /> : "Enter"}</button>
-                                </div>
-                            )
-                            :
-                            (
-                                // all task assigned by leader
-                                <div className="w-full mx-auto p-4 md:p-6 overflow-scroll h-full">
-                                    {projectContext?.task.map((task, index) => (
-                                        <div key={index} className="space-y-4 w-full">
-                                            {/* task list */}
-                                            <div className="bg-white rounded-lg shadow-sm p-4 flex items-start justify-between border-2">
-                                                <div>
-                                                    <h3 className="font-medium text-lg">{task?.name}</h3>
-                                                    <p className=" text-gray-400 text-sm">{task?.description}</p>
-                                                </div>
-                                                <div className="flex items-center space-x-2">
-                                                    <button className="text-blue-500 hover:bg-blue-500 hover:text-primaryText hover:border-blue-500 border-[1px] p-2 rounded-md border-black duration-150"
-                                                        onClick={() => setShowDetails(index)} >
-                                                        View
-                                                    </button>
-                                                    <button
-                                                        onClick={() => deleteTask(projectContext?.task[index]._id)}
-                                                        className="text-red-500 hover:bg-red-500 hover:text-primaryText hover:border-red-500 border-[1px] p-2 rounded-md border-black duration-150" >
-                                                        Delete
-                                                    </button>
-
-                                                </div>
-                                            </div>
-                                            {/* task details */}
-                                            {showDetails === index && (
-                                                <div className=" w-full bg-gray-50  py-12 px-4 sm:px-6 lg:px-8">
-                                                    <div className=" mx-auto space-y-8">
-                                                        <div className="text-center flex items-center justify-center relative">
-                                                            <h1 className="text-4xl font-bold text-gray-900 ">{projectContext?.task[index].name}</h1>
-                                                            <p onClick={() => setShowDetails(null)}
-                                                                className=' absolute right-0 font-semibold bg-slate-200 px-4 py-2 rounded-full hover:bg-slate-300 duration-150 cursor-default'>X</p>
-                                                        </div>
-                                                        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg overflow-hidden">
-                                                            <div className="grid grid-cols-1 sm:grid-cols-2">
-                                                                <div className="bg-gray-100 dark:bg-gray-700 p-6 sm:p-8">
-                                                                    <h2 className="text-xl font-medium text-gray-900 dark:text-gray-100">Details</h2>
-                                                                    <ul className="mt-4 space-y-4">
-                                                                        <li className="flex items-center justify-between">
-                                                                            <span className="text-gray-600 dark:text-gray-400">Deadline</span>
-                                                                            <span className="font-medium text-gray-900 dark:text-gray-100">{projectContext?.task[index].deadLine}</span>
-                                                                        </li>
-                                                                        <li className="flex items-center justify-between">
-                                                                            <span className="text-gray-600 dark:text-gray-400">Assigned to</span>
-                                                                            <span className="font-medium text-gray-900 dark:text-gray-100">{projectContext?.task[index]?.assignedMember?.name}</span>
-                                                                        </li>
-                                                                        <li className="flex items-center justify-between">
-                                                                            <span className="text-gray-600 dark:text-gray-400">Status</span>
-                                                                            <span className="font-medium text-green-500">
-                                                                                {projectContext?.task[index]?.finishedDate.trim() === "" ? 'Working' : (projectContext?.task[index]?.complete.trim() !== "" ? 'Complete' : 'Ready for review')}
-                                                                            </span>
-                                                                        </li>
-                                                                        <li className="flex items-center justify-between">
-                                                                            <span className="text-gray-600 dark:text-gray-400">Completed on</span>
-                                                                            <span className="font-medium text-gray-900 dark:text-gray-100">
-                                                                                {projectContext?.task[index]?.complete !== "" ? projectContext?.task[index]?.complete : null}
-                                                                            </span>
-                                                                        </li>
-                                                                        <li className="">
-                                                                            <Link blank href={`${projectContext?.task[index].link}`} > <button className=' w-full bg-white py-3'>Link</button>
-                                                                            </Link>
-                                                                        </li>
-                                                                    </ul>
-                                                                </div>
-                                                                <div className="p-6 sm:p-8">
-                                                                    <h2 className="text-xl font-medium text-gray-900 dark:text-gray-100">Description</h2>
-                                                                    <p className="mt-4 text-gray-600 dark:text-gray-400">
-                                                                        {projectContext?.task[index].description}
-                                                                    </p>
-                                                                </div>
-                                                            </div>
-
-                                                            <div className="bg-gray-100 dark:bg-gray-700 px-6 py-4 sm:px-8 sm:py-6 flex justify-between items-center">
-                                                                {projectContext?.task[index]?.complete.trim() === "" && projectContext?.task[index]?.finishedDate.trim() !== "" &&
-                                                                    <button
-                                                                        onClick={() => handleTaskCompletion(projectContext?.task[index]._id)}
-                                                                        className="bg-green-500 hover:bg-green-600 text-white font-medium py-2 px-4 rounded-md">
-                                                                        Mark as Completed
-                                                                    </button>
-
-                                                                }
-                                                                <button onClick={() => { onOpen(); setTaskId(task?._id); }}
-                                                                    className="bg-gray-200 hover:bg-gray-300 text-gray-800 dark:bg-gray-600 dark:hover:bg-gray-500 dark:text-gray-200 font-medium py-2 px-4 rounded-md">
-                                                                    Add Comment
-                                                                </button>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    ))}
-                                </div>
-
-                            )
-                        :
-                        (
-                            // task for member
-                            <div className=' h-[100vh] overflow-auto no-scrollbar mt-4'>
-                                {
-                                    tasksForMember?.length > 0
-                                        ?
-                                        tasksForMember?.map((task, index) => (
-
-                                            <div key={task?._id} className="container mx-auto py-12 px-4 md:px-6 lg:px-8">
-                                                <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
-                                                    <div className="col-span-1 md:col-span-2 lg:col-span-3">
-                                                        <div className="rounded-lg bg-white p-6 shadow-md dark:bg-gray-900">
-                                                            <div className="mb-6">
-                                                                <h1 className="text-2xl font-bold text-primaryText">{task?.name}</h1>
-                                                                <p className="text-gray-500 dark:text-gray-400">
-                                                                    {task?.description}
-                                                                </p>
-                                                            </div>
-                                                            <div className="mb-6 flex items-center space-x-4">
-                                                                <div className="flex items-center space-x-2 text-gray-400">
-                                                                    <Checkbox
-                                                                        defaultChecked
-                                                                        colorScheme='green'
-                                                                        isChecked={task?.finishedDate !== ""}
-                                                                        onChange={(e) => {
-                                                                            setTaskCompleted(e.target.checked);
-                                                                            if (e.target.checked) {
-                                                                                handleTaskUpdate(task?._id);
-                                                                            }
-                                                                        }}
-                                                                    >
-                                                                        {underReview ? "Under Review" : projectContext?.task?.complete ? "Task Completed" : " submit for review"}
-                                                                    </Checkbox>
-                                                                </div>
-                                                                <div className="flex items-center space-x-2">
-                                                                    <CalendarIcon className="h-5 w-5 text-gray-500 dark:text-gray-400" />
-                                                                    <span className="text-gray-500 dark:text-gray-400">{task?.deadLine}</span>
-                                                                </div>
-                                                                <div className="flex items-center space-x-2">
-                                                                    <FlagIcon className="h-5 w-5 text-green-500" />
-                                                                    <span className="text-green-500">{task?.priority}</span>
-                                                                </div>
-                                                            </div>
-                                                            <div className="mb-6">
-                                                                <h2 className="text-lg font-bold text-primaryText">Comments</h2>
-
-                                                                {task?.comment && task?.finishedDate !== " " && (
-                                                                    <div className="mt-4 space-y-4">
-                                                                        <div className="flex items-start space-x-4">
-                                                                            <div>
-                                                                                <p className="text-sm font-medium text-gray-200">Leader</p>
-                                                                                <p className="text-gray-500 dark:text-gray-400">
-                                                                                    {task?.comment}                                                                                </p>
-                                                                            </div>
-                                                                        </div>
-                                                                    </div>
-                                                                )}
-
-
-
-                                                            </div>
-                                                            {task?.complete &&
-                                                                <div className="flex justify-end w-full">
-                                                                    <Button>task completed</Button>
-                                                                </div>
-                                                            }
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        ))
-                                        :
-                                        <div className=' flex min-h-[8rem] w-full items-center justify-center'>
-                                            <p className=' font-semibold capitalize text-2xl'>No task assigned</p>
-                                        </div>
-                                }
-                            </div>
-                        )
-                }
-            </div>
-
-
-            <Modal isOpen={isOpen} onClose={onClose}>
-                <ModalOverlay />
-                <ModalContent>
-                    <ModalCloseButton />
-                    <ModalBody>
-                        <textarea className=' w-full mt-9 border-2 border-primaryBg outline-none p-2'
-                            value={taskComment}
-                            onChange={(e) => setTaskComment(e.target.value)}
-                        />
-                    </ModalBody>
-
-                    <ModalFooter>
-                        <Button colorScheme='blue' mr={3} onClick={() => { onClose(); addCommentToTask(); }}>
-                            add
-                        </Button>
-
-                    </ModalFooter>
-                </ModalContent>
-            </Modal>
-
-            <SideBar
-                setShowProject={setShowProject}
-                setShowTeam={setShowTeam}
-                setShowTasks={setShowTasks}
-                setShowTickets={setShowTickets}
-                setShowMeetRoom={setShowMeetRoom}
-            />
-        </div >
-    );
+  Modal,
+  ModalOverlay,
+  ModalContent,
+  ModalHeader,
+  ModalFooter,
+  ModalBody,
+  ModalCloseButton,
+  Spinner,
+  useDisclosure,
+  useToast,
+} from "@chakra-ui/react";
+import {
+  Plus,
+  Search,
+  Calendar,
+  Flag,
+  LayoutGrid,
+  List,
+  ExternalLink,
+  MessageSquare,
+  CheckCircle2,
+  RotateCcw,
+  Trash2,
+  Send,
+  AlertCircle,
+  Clock,
+  CheckSquare,
+} from "lucide-react";
+import WorkspaceLayout from "@/components/WorkspaceLayout";
+import ConfirmModal from "@/components/ConfirmModal";
+import Avatar from "@/components/Avatar";
+import { useProject } from "../../context/ProjectContext";
+import { useAuth } from "../../context/Auth";
+import verifyAuth from "../../middleware/verifyAuth";
+import {
+  getTaskStats,
+  getTaskStatus,
+  isTaskOverdue,
+  safeExternalUrl,
+} from "@/utils/helpers";
+
+const STATUS_META = {
+  in_progress: {
+    label: "In Progress",
+    pill: "bg-sky-50 text-sky-700 border border-sky-200",
+    dot: "bg-sky-500",
+  },
+  review: {
+    label: "In Review",
+    pill: "bg-amber-50 text-amber-700 border border-amber-200",
+    dot: "bg-amber-500",
+  },
+  completed: {
+    label: "Completed",
+    pill: "bg-emerald-50 text-emerald-700 border border-emerald-200",
+    dot: "bg-emerald-500",
+  },
 };
 
+const PRIORITY_META = {
+  high: {
+    label: "High",
+    className: "bg-red-50 text-red-700 border border-red-200",
+  },
+  medium: {
+    label: "Medium",
+    className: "bg-amber-50 text-amber-700 border border-amber-200",
+  },
+  low: {
+    label: "Low",
+    className: "bg-slate-100 text-slate-600 border border-slate-200",
+  },
+};
 
-function CalendarIcon(props) {
+const Task = () => {
+  const router = useRouter();
+  const toast = useToast();
+  const [projectContext, setProjectContext] = useProject();
+  const [userAuth, , authLoading] = useAuth();
+
+  const id = typeof router.query.id === "string" ? router.query.id : "";
+  const isLeader = Boolean(userAuth?.user?.leader);
+
+  const createModal = useDisclosure();
+  const detailModal = useDisclosure();
+  const deleteModal = useDisclosure();
+
+  const [tasks, setTasks] = useState([]);
+  const [members, setMembers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [actionBusy, setActionBusy] = useState(false);
+
+  // Filters & view state
+  const [viewMode, setViewMode] = useState("board"); // board | list
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [priorityFilter, setPriorityFilter] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // Create form state
+  const [taskName, setTaskName] = useState("");
+  const [taskDescription, setTaskDescription] = useState("");
+  const [taskLink, setTaskLink] = useState("");
+  const [priority, setPriority] = useState("medium");
+  const [deadLine, setDeadLine] = useState("");
+  const [assignedMemberId, setAssignedMemberId] = useState("");
+
+  // Selected task for detail/delete
+  const [selectedTask, setSelectedTask] = useState(null);
+  const [commentDraft, setCommentDraft] = useState("");
+  const [taskToDelete, setTaskToDelete] = useState(null);
+
+  useEffect(() => {
+    if (authLoading) return;
+    const check = async () => {
+      const valid = await verifyAuth(userAuth?.user);
+      if (!valid) router.push("/Login");
+    };
+    check();
+  }, [authLoading, userAuth?.user?.id]);
+
+  const fetchTasks = async (projectId) => {
+    try {
+      setLoading(true);
+      const { data } = await axios.get(`/api/task/fetchTask?id=${projectId}`);
+      if (data.success) {
+        const fetched = Array.isArray(data.tasks) ? data.tasks : [];
+        setTasks(fetched);
+        setProjectContext((prev) => ({ ...(prev || {}), task: fetched }));
+      }
+    } catch (error) {
+      console.error(error);
+      toast({ title: "Could not load tasks", status: "error" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchMembers = async (projectId) => {
+    try {
+      const { data } = await axios.get(`/api/member/getMember?id=${projectId}`);
+      if (data.success && Array.isArray(data.members)) {
+        setMembers(data.members);
+        setProjectContext((prev) => ({ ...(prev || {}), member: data.members }));
+      }
+    } catch (error) {
+      console.error("Failed to fetch members:", error);
+    }
+  };
+
+  useEffect(() => {
+    if (!router.isReady || !id) return;
+    fetchTasks(id);
+    fetchMembers(id);
+  }, [router.isReady, id]);
+
+  const replaceTask = (updatedTask) => {
+    if (!updatedTask?._id) return;
+    setTasks((prev) =>
+      prev.map((item) => (item._id === updatedTask._id ? updatedTask : item))
+    );
+    setProjectContext((prev) => ({
+      ...(prev || {}),
+      task: (prev?.task || []).map((item) =>
+        item._id === updatedTask._id ? updatedTask : item
+      ),
+    }));
+    if (selectedTask?._id === updatedTask._id) {
+      setSelectedTask(updatedTask);
+    }
+  };
+
+  const visibleTasks = useMemo(() => {
+    const base = isLeader
+      ? tasks
+      : tasks.filter(
+          (t) =>
+            t.assignedMember &&
+            String(t.assignedMember._id || t.assignedMember) ===
+              String(userAuth?.user?.id)
+        );
+
+    return base.filter((t) => {
+      if (statusFilter !== "all" && getTaskStatus(t) !== statusFilter) {
+        return false;
+      }
+      if (priorityFilter !== "all" && t.priority !== priorityFilter) {
+        return false;
+      }
+      const q = searchQuery.trim().toLowerCase();
+      if (q) {
+        const hitName = t.name?.toLowerCase().includes(q);
+        const hitDesc = t.description?.toLowerCase().includes(q);
+        const hitMember = t.assignedMember?.name?.toLowerCase().includes(q);
+        if (!hitName && !hitDesc && !hitMember) return false;
+      }
+      return true;
+    });
+  }, [tasks, isLeader, userAuth?.user?.id, statusFilter, priorityFilter, searchQuery]);
+
+  const stats = useMemo(() => {
+    const scoped = isLeader
+      ? tasks
+      : tasks.filter(
+          (t) =>
+            t.assignedMember &&
+            String(t.assignedMember._id || t.assignedMember) ===
+              String(userAuth?.user?.id)
+        );
+    return getTaskStats(scoped);
+  }, [tasks, isLeader, userAuth?.user?.id]);
+
+  const groupedBoard = useMemo(() => {
+    return {
+      in_progress: visibleTasks.filter((t) => getTaskStatus(t) === "in_progress"),
+      review: visibleTasks.filter((t) => getTaskStatus(t) === "review"),
+      completed: visibleTasks.filter((t) => getTaskStatus(t) === "completed"),
+    };
+  }, [visibleTasks]);
+
+  const openTaskDetail = (task) => {
+    setSelectedTask(task);
+    setCommentDraft(task?.comment || "");
+    detailModal.onOpen();
+  };
+
+  const handleAddTask = async (e) => {
+    e.preventDefault();
+    if (!taskName.trim() || !taskDescription.trim() || !deadLine || !assignedMemberId) {
+      toast({
+        title: "Missing fields",
+        description: "Please fill name, description, deadline, and assignee.",
+        status: "warning",
+      });
+      return;
+    }
+
+    setActionBusy(true);
+    try {
+      const { data } = await axios.post("/api/task/addTask", {
+        taskName: taskName.trim(),
+        taskDescription: taskDescription.trim(),
+        taskLink: taskLink.trim(),
+        assignedMembers: assignedMemberId,
+        deadLine,
+        priority,
+        projectId: id,
+      });
+
+      if (data.success) {
+        toast({ title: "Task created", status: "success" });
+        if (data.task) {
+          setTasks((prev) => [data.task, ...prev]);
+        } else {
+          await fetchTasks(id);
+        }
+        setTaskName("");
+        setTaskDescription("");
+        setTaskLink("");
+        setPriority("medium");
+        setDeadLine("");
+        setAssignedMemberId("");
+        createModal.onClose();
+      } else {
+        toast({
+          description: data.message || "Could not create task",
+          status: "error",
+        });
+      }
+    } catch (error) {
+      console.error(error);
+      toast({ description: "Failed to create task", status: "error" });
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleSubmitForReview = async (taskId) => {
+    setActionBusy(true);
+    try {
+      const today = moment().format("MMMM D, YYYY");
+      const { data } = await axios.post("/api/task/updateTaskCompleted", {
+        taskId,
+        finishedDate: today,
+      });
+      if (data.success) {
+        toast({
+          title: "Submitted for review",
+          description: "Your leader has been notified.",
+          status: "success",
+        });
+        if (data.task) replaceTask(data.task);
+        else await fetchTasks(id);
+      } else {
+        toast({ description: data.message || "Update failed", status: "error" });
+      }
+    } catch (error) {
+      console.error(error);
+      toast({ description: "Could not submit task", status: "error" });
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleApproveTask = async (taskId) => {
+    setActionBusy(true);
+    try {
+      const today = moment().format("MMMM D, YYYY");
+      const { data } = await axios.post("/api/task/updateTaskCompleted", {
+        taskId,
+        completion_Date: today,
+        finishedDate: today,
+      });
+      if (data.success) {
+        toast({ title: "Task approved & completed", status: "success" });
+        if (data.task) replaceTask(data.task);
+        else await fetchTasks(id);
+      } else {
+        toast({ description: data.message || "Update failed", status: "error" });
+      }
+    } catch (error) {
+      console.error(error);
+      toast({ description: "Failed to approve task", status: "error" });
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleRequestRevision = async (taskId) => {
+    setActionBusy(true);
+    try {
+      const { data } = await axios.post("/api/task/updateTaskCompleted", {
+        taskId,
+        finishedDate: "",
+        removeSubmitRequest: true,
+      });
+      if (data.success) {
+        toast({
+          title: "Revision requested",
+          description: "Task moved back to In Progress.",
+          status: "info",
+        });
+        if (data.task) replaceTask(data.task);
+        else await fetchTasks(id);
+      }
+    } catch (error) {
+      console.error(error);
+      toast({ description: "Failed to request revision", status: "error" });
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleSaveComment = async (e) => {
+    e.preventDefault();
+    if (!selectedTask?._id || !commentDraft.trim()) {
+      toast({ description: "Please enter a comment first", status: "warning" });
+      return;
+    }
+
+    setActionBusy(true);
+    try {
+      const { data } = await axios.post("/api/task/addComment", {
+        taskId: selectedTask._id,
+        taskComment: commentDraft.trim(),
+      });
+      if (data.success) {
+        toast({ description: "Comment saved", status: "success" });
+        if (data.task) replaceTask(data.task);
+      } else {
+        toast({ description: data.message || "Could not save comment", status: "error" });
+      }
+    } catch (error) {
+      console.error(error);
+      toast({ description: "Error saving comment", status: "error" });
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const confirmDeleteTask = async () => {
+    if (!taskToDelete) return;
+    setActionBusy(true);
+    try {
+      const { data } = await axios.delete(
+        `/api/task/deleteTask?taskId=${taskToDelete._id}`
+      );
+      if (data.success) {
+        setTasks((prev) => prev.filter((item) => item._id !== taskToDelete._id));
+        setProjectContext((prev) => ({
+          ...(prev || {}),
+          task: (prev?.task || []).filter((item) => item._id !== taskToDelete._id),
+        }));
+        if (selectedTask?._id === taskToDelete._id) {
+          detailModal.onClose();
+          setSelectedTask(null);
+        }
+        deleteModal.onClose();
+        setTaskToDelete(null);
+        toast({ description: "Task deleted", status: "success" });
+      } else {
+        toast({ description: data.message || "Could not delete task", status: "error" });
+      }
+    } catch (error) {
+      console.error(error);
+      toast({ description: "Error deleting task", status: "error" });
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const renderTaskCard = (task) => {
+    const status = getTaskStatus(task);
+    const priorityBadge = PRIORITY_META[task.priority] || PRIORITY_META.low;
+    const overdue = isTaskOverdue(task);
+
     return (
-        <svg
-            {...props}
-            xmlns="http://www.w3.org/2000/svg"
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-        >
-            <path d="M8 2v4" />
-            <path d="M16 2v4" />
-            <rect width="18" height="18" x="3" y="4" rx="2" />
-            <path d="M3 10h18" />
-        </svg>
-    )
-}
+      <div
+        key={task._id}
+        onClick={() => openTaskDetail(task)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openTaskDetail(task);
+          }
+        }}
+        className="bg-white border border-surface-border hover:border-surface-borderStrong hover:shadow-card-hover rounded-xl p-4 space-y-3 cursor-pointer transition-all duration-150 text-left"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <span className={`pn-badge text-[11px] ${priorityBadge.className}`}>
+            <Flag className="w-3 h-3" />
+            {priorityBadge.label}
+          </span>
+          {task.comment && (
+            <span
+              className="inline-flex items-center gap-1 text-[11px] text-ink-muted"
+              title="Has leader feedback"
+            >
+              <MessageSquare className="w-3.5 h-3.5 text-brand" />
+            </span>
+          )}
+        </div>
 
+        <div>
+          <h3 className="font-semibold text-sm text-ink-primary line-clamp-2">
+            {task.name}
+          </h3>
+          <p className="text-xs text-ink-muted line-clamp-2 mt-1 leading-relaxed">
+            {task.description}
+          </p>
+        </div>
 
-function FlagIcon(props) {
-    return (
-        <svg
-            {...props}
-            xmlns="http://www.w3.org/2000/svg"
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-        >
-            <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
-            <line x1="4" x2="4" y1="22" y2="15" />
-        </svg>
-    )
-}
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-surface-border">
+          <div className="flex items-center gap-2 min-w-0">
+            {task.assignedMember?.name ? (
+              <>
+                <Avatar
+                  name={task.assignedMember.name}
+                  email={task.assignedMember.email}
+                  src={task.assignedMember.pic}
+                  size="xs"
+                />
+                <span className="text-xs text-ink-secondary truncate">
+                  {task.assignedMember.name}
+                </span>
+              </>
+            ) : (
+              <span className="text-xs text-ink-faint">Unassigned</span>
+            )}
+          </div>
+
+          {task.deadLine && (
+            <span
+              className={`inline-flex items-center gap-1 text-[11px] font-medium shrink-0 ${
+                overdue ? "text-red-600" : "text-ink-muted"
+              }`}
+            >
+              {overdue ? (
+                <AlertCircle className="w-3 h-3" />
+              ) : (
+                <Calendar className="w-3 h-3" />
+              )}
+              {task.deadLine}
+            </span>
+          )}
+        </div>
+
+        {status === "review" && isLeader && (
+          <div className="pt-1 flex items-center gap-1.5 text-[11px] font-medium text-amber-700">
+            <Clock className="w-3 h-3" />
+            Ready for your review
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <WorkspaceLayout title="Tasks" projectId={id}>
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold text-ink-primary">
+              {isLeader ? "Task Board" : "My Tasks"}
+            </h1>
+            <p className="text-sm text-ink-secondary mt-1">
+              {isLeader
+                ? "Assign deliverables, review submissions, and track progress across your team."
+                : "Track your assigned deliverables and submit completed work for review."}
+            </p>
+          </div>
+
+          {isLeader && (
+            <button
+              type="button"
+              onClick={createModal.onOpen}
+              className="pn-btn-primary shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              Create task
+            </button>
+          )}
+        </div>
+
+        {/* Summary chips */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="pn-card p-4">
+            <p className="text-xs text-ink-muted font-medium">Total</p>
+            <p className="text-xl font-bold font-display text-ink-primary mt-0.5">
+              {stats.total}
+            </p>
+          </div>
+          <div className="pn-card p-4">
+            <p className="text-xs text-sky-600 font-medium">In Progress</p>
+            <p className="text-xl font-bold font-display text-ink-primary mt-0.5">
+              {stats.inProgress}
+            </p>
+          </div>
+          <div className="pn-card p-4">
+            <p className="text-xs text-amber-600 font-medium">In Review</p>
+            <p className="text-xl font-bold font-display text-ink-primary mt-0.5">
+              {stats.review}
+            </p>
+          </div>
+          <div className="pn-card p-4">
+            <p className="text-xs text-emerald-600 font-medium">Completed</p>
+            <p className="text-xl font-bold font-display text-ink-primary mt-0.5">
+              {stats.completed}
+            </p>
+          </div>
+        </div>
+
+        {/* Controls toolbar */}
+        <div className="pn-card p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              { id: "all", label: "All" },
+              { id: "in_progress", label: "In Progress" },
+              { id: "review", label: "In Review" },
+              { id: "completed", label: "Completed" },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  statusFilter === tab.id
+                    ? "bg-ink-primary text-white"
+                    : "text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 sm:w-56">
+              <Search className="w-4 h-4 text-ink-faint absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search tasks…"
+                className="pn-input pl-9 py-1.5 text-xs"
+              />
+            </div>
+
+            <select
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value)}
+              aria-label="Filter by priority"
+              className="pn-input w-auto py-1.5 text-xs"
+            >
+              <option value="all">All priorities</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+
+            <div className="inline-flex rounded-lg bg-surface-subtle p-0.5 border border-surface-border">
+              <button
+                type="button"
+                onClick={() => setViewMode("board")}
+                aria-label="Board view"
+                className={`p-1.5 rounded-md transition-colors ${
+                  viewMode === "board"
+                    ? "bg-white text-ink-primary shadow-xs"
+                    : "text-ink-muted hover:text-ink-primary"
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                aria-label="List view"
+                className={`p-1.5 rounded-md transition-colors ${
+                  viewMode === "list"
+                    ? "bg-white text-ink-primary shadow-xs"
+                    : "text-ink-muted hover:text-ink-primary"
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Content */}
+        {loading ? (
+          <div className="min-h-[300px] flex items-center justify-center">
+            <Spinner size="lg" thickness="3px" color="blue.600" emptyColor="gray.200" />
+          </div>
+        ) : visibleTasks.length === 0 ? (
+          <div className="pn-card p-12 text-center">
+            <CheckSquare className="w-8 h-8 text-ink-faint mx-auto mb-3" />
+            <h3 className="text-base font-semibold text-ink-primary">
+              No tasks found
+            </h3>
+            <p className="text-sm text-ink-muted mt-1 max-w-md mx-auto">
+              {tasks.length === 0
+                ? isLeader
+                  ? "Create your first task and assign it to a teammate to start tracking progress."
+                  : "You don't have any tasks assigned yet in this project."
+                : "No tasks match your current filters. Try resetting your search or status filter."}
+            </p>
+            {isLeader && tasks.length === 0 && (
+              <button
+                type="button"
+                onClick={createModal.onOpen}
+                className="pn-btn-primary mt-5"
+              >
+                <Plus className="w-4 h-4" />
+                Create task
+              </button>
+            )}
+          </div>
+        ) : viewMode === "board" ? (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+            {["in_progress", "review", "completed"].map((colKey) => {
+              const meta = STATUS_META[colKey];
+              const colTasks = groupedBoard[colKey];
+              return (
+                <div
+                  key={colKey}
+                  className="bg-surface-subtle/70 border border-surface-border rounded-2xl p-3.5 space-y-3 min-h-[200px]"
+                >
+                  <div className="flex items-center justify-between px-1">
+                    <div className="flex items-center gap-2">
+                      <span className={`h-2 w-2 rounded-full ${meta.dot}`} />
+                      <h2 className="text-sm font-semibold text-ink-primary">
+                        {meta.label}
+                      </h2>
+                    </div>
+                    <span className="text-xs font-semibold text-ink-muted bg-white border border-surface-border px-2 py-0.5 rounded-full">
+                      {colTasks.length}
+                    </span>
+                  </div>
+
+                  {colTasks.length === 0 ? (
+                    <div className="text-center py-10 px-4 rounded-xl border border-dashed border-surface-borderStrong text-xs text-ink-faint">
+                      No tasks in {meta.label.toLowerCase()}
+                    </div>
+                  ) : (
+                    <div className="space-y-3">{colTasks.map(renderTaskCard)}</div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="pn-card overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-surface-border bg-surface-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    <th className="py-3 px-4">Task</th>
+                    <th className="py-3 px-4">Assignee</th>
+                    <th className="py-3 px-4">Priority</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Deadline</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-surface-border">
+                  {visibleTasks.map((task) => {
+                    const status = getTaskStatus(task);
+                    const statusBadge = STATUS_META[status];
+                    const prioBadge = PRIORITY_META[task.priority] || PRIORITY_META.low;
+                    const overdue = isTaskOverdue(task);
+                    return (
+                      <tr
+                        key={task._id}
+                        onClick={() => openTaskDetail(task)}
+                        className="hover:bg-surface-canvas/70 cursor-pointer transition-colors"
+                      >
+                        <td className="py-3.5 px-4 max-w-[260px]">
+                          <p className="text-sm font-semibold text-ink-primary truncate">
+                            {task.name}
+                          </p>
+                          <p className="text-xs text-ink-muted truncate mt-0.5">
+                            {task.description}
+                          </p>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          {task.assignedMember?.name ? (
+                            <div className="flex items-center gap-2">
+                              <Avatar
+                                name={task.assignedMember.name}
+                                email={task.assignedMember.email}
+                                src={task.assignedMember.pic}
+                                size="xs"
+                              />
+                              <span className="text-xs text-ink-secondary whitespace-nowrap">
+                                {task.assignedMember.name}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-ink-faint">Unassigned</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span className={`pn-badge ${prioBadge.className}`}>
+                            {prioBadge.label}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span className={`pn-badge ${statusBadge.pill}`}>
+                            {statusBadge.label}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 text-xs whitespace-nowrap">
+                          <span className={overdue ? "text-red-600 font-medium" : "text-ink-muted"}>
+                            {task.deadLine || "Not set"}
+                          </span>
+                        </td>
+                        <td
+                          className="py-3.5 px-4 text-right whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openTaskDetail(task)}
+                              className="pn-btn-ghost text-xs px-2.5 py-1.5"
+                            >
+                              Open
+                            </button>
+                            {isLeader && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTaskToDelete(task);
+                                  deleteModal.onOpen();
+                                }}
+                                className="p-1.5 rounded-lg text-ink-muted hover:text-red-600 hover:bg-red-50 transition-colors"
+                                aria-label="Delete task"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Create Task Modal */}
+      <Modal isOpen={createModal.isOpen} onClose={createModal.onClose} isCentered size="lg">
+        <ModalOverlay bg="blackAlpha.400" backdropFilter="blur(2px)" />
+        <ModalContent mx={4}>
+          <ModalHeader className="text-lg font-semibold text-ink-primary pb-2">
+            Create new task
+          </ModalHeader>
+          <ModalCloseButton />
+          <form onSubmit={handleAddTask}>
+            <ModalBody className="space-y-4 py-3">
+              <div>
+                <label htmlFor="task-name" className="pn-label">
+                  Task Title <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="task-name"
+                  type="text"
+                  value={taskName}
+                  onChange={(e) => setTaskName(e.target.value)}
+                  placeholder="e.g. Build authentication API"
+                  className="pn-input"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="task-desc" className="pn-label">
+                  Description <span className="text-red-500">*</span>
+                </label>
+                <textarea
+                  id="task-desc"
+                  value={taskDescription}
+                  onChange={(e) => setTaskDescription(e.target.value)}
+                  placeholder="Describe expected output, acceptance criteria, or notes…"
+                  className="pn-input min-h-[95px] resize-y"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="task-assignee" className="pn-label">
+                    Assign To <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    id="task-assignee"
+                    value={assignedMemberId}
+                    onChange={(e) => setAssignedMemberId(e.target.value)}
+                    className="pn-input"
+                  >
+                    <option value="">Select team member…</option>
+                    {members.map((member) => (
+                      <option key={member._id} value={member._id}>
+                        {member.name} ({member.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="task-priority" className="pn-label">
+                    Priority
+                  </label>
+                  <select
+                    id="task-priority"
+                    value={priority}
+                    onChange={(e) => setPriority(e.target.value)}
+                    className="pn-input"
+                  >
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="task-deadline" className="pn-label">
+                    Deadline <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    id="task-deadline"
+                    type="date"
+                    value={deadLine}
+                    onChange={(e) => setDeadLine(e.target.value)}
+                    className="pn-input"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="task-link" className="pn-label">
+                    Reference Link (optional)
+                  </label>
+                  <input
+                    id="task-link"
+                    type="text"
+                    value={taskLink}
+                    onChange={(e) => setTaskLink(e.target.value)}
+                    placeholder="https://docs.example.com/spec"
+                    className="pn-input"
+                  />
+                </div>
+              </div>
+            </ModalBody>
+            <ModalFooter className="border-t border-surface-border pt-3 gap-2">
+              <button
+                type="button"
+                onClick={createModal.onClose}
+                className="pn-btn-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={actionBusy}
+                className="pn-btn-primary"
+              >
+                {actionBusy ? <Spinner size="xs" /> : "Create task"}
+              </button>
+            </ModalFooter>
+          </form>
+        </ModalContent>
+      </Modal>
+
+      {/* Task Detail Modal */}
+      <Modal
+        isOpen={detailModal.isOpen}
+        onClose={() => {
+          detailModal.onClose();
+          setSelectedTask(null);
+        }}
+        isCentered
+        size="xl"
+      >
+        <ModalOverlay bg="blackAlpha.400" backdropFilter="blur(2px)" />
+        <ModalContent mx={4}>
+          {selectedTask && (
+            <>
+              <ModalHeader className="pb-3 border-b border-surface-border pr-12">
+                <div className="flex flex-wrap items-center gap-2 mb-2">
+                  <span className={`pn-badge ${STATUS_META[getTaskStatus(selectedTask)].pill}`}>
+                    {STATUS_META[getTaskStatus(selectedTask)].label}
+                  </span>
+                  <span
+                    className={`pn-badge ${
+                      (PRIORITY_META[selectedTask.priority] || PRIORITY_META.low).className
+                    }`}
+                  >
+                    {(PRIORITY_META[selectedTask.priority] || PRIORITY_META.low).label} priority
+                  </span>
+                </div>
+                <h2 className="text-xl font-bold text-ink-primary">
+                  {selectedTask.name}
+                </h2>
+              </ModalHeader>
+              <ModalCloseButton />
+              <ModalBody className="py-5 space-y-5">
+                <p className="text-sm text-ink-secondary leading-relaxed whitespace-pre-line">
+                  {selectedTask.description}
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-surface-canvas border border-surface-border text-sm">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-faint mb-1">
+                      Assigned To
+                    </p>
+                    {selectedTask.assignedMember?.name ? (
+                      <div className="flex items-center gap-2">
+                        <Avatar
+                          name={selectedTask.assignedMember.name}
+                          email={selectedTask.assignedMember.email}
+                          src={selectedTask.assignedMember.pic}
+                          size="xs"
+                        />
+                        <span className="font-medium text-ink-primary">
+                          {selectedTask.assignedMember.name}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="text-ink-muted">Unassigned</span>
+                    )}
+                  </div>
+
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-faint mb-1">
+                      Deadline
+                    </p>
+                    <p
+                      className={`font-medium ${
+                        isTaskOverdue(selectedTask) ? "text-red-600" : "text-ink-primary"
+                      }`}
+                    >
+                      {selectedTask.deadLine || "Not set"}
+                      {isTaskOverdue(selectedTask) && " (Overdue)"}
+                    </p>
+                  </div>
+
+                  {selectedTask.finishedDate?.trim() && (
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-faint mb-1">
+                        Submitted On
+                      </p>
+                      <p className="font-medium text-ink-primary">
+                        {selectedTask.finishedDate}
+                      </p>
+                    </div>
+                  )}
+
+                  {selectedTask.complete?.trim() && (
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-faint mb-1">
+                        Approved On
+                      </p>
+                      <p className="font-medium text-emerald-700">
+                        {selectedTask.complete}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {safeExternalUrl(selectedTask.link) && (
+                  <a
+                    href={safeExternalUrl(selectedTask.link)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 text-sm font-medium text-brand hover:underline"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    Open reference link
+                  </a>
+                )}
+
+                {/* Feedback / Comments */}
+                <div className="pt-4 border-t border-surface-border space-y-3">
+                  <h3 className="text-sm font-semibold text-ink-primary flex items-center gap-2">
+                    <MessageSquare className="w-4 h-4 text-ink-muted" />
+                    Leader Feedback
+                  </h3>
+
+                  {isLeader ? (
+                    <form onSubmit={handleSaveComment} className="space-y-2.5">
+                      <textarea
+                        value={commentDraft}
+                        onChange={(e) => setCommentDraft(e.target.value)}
+                        placeholder="Leave feedback, review notes, or revision instructions…"
+                        className="pn-input min-h-[80px] resize-y text-sm"
+                      />
+                      <div className="flex justify-end">
+                        <button
+                          type="submit"
+                          disabled={actionBusy || !commentDraft.trim()}
+                          className="pn-btn-secondary text-xs py-1.5"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          Save feedback
+                        </button>
+                      </div>
+                    </form>
+                  ) : selectedTask.comment ? (
+                    <div className="p-3.5 rounded-xl bg-brand-soft/60 border border-brand-border text-sm text-ink-primary">
+                      {selectedTask.comment}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-ink-faint">
+                      No feedback posted yet.
+                    </p>
+                  )}
+                </div>
+              </ModalBody>
+
+              <ModalFooter className="border-t border-surface-border pt-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  {isLeader && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTaskToDelete(selectedTask);
+                        deleteModal.onOpen();
+                      }}
+                      className="pn-btn-ghost text-red-600 hover:bg-red-50 hover:text-red-700 text-xs"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Delete
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {!isLeader && getTaskStatus(selectedTask) === "in_progress" && (
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => handleSubmitForReview(selectedTask._id)}
+                      className="pn-btn-brand text-xs"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Submit for review
+                    </button>
+                  )}
+
+                  {isLeader && getTaskStatus(selectedTask) === "review" && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => handleRequestRevision(selectedTask._id)}
+                        className="pn-btn-secondary text-xs"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Request revision
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => handleApproveTask(selectedTask._id)}
+                        className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs px-4 py-2.5 transition-colors"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Approve &amp; complete
+                      </button>
+                    </>
+                  )}
+
+                  {isLeader && getTaskStatus(selectedTask) === "completed" && (
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => handleRequestRevision(selectedTask._id)}
+                      className="pn-btn-secondary text-xs"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Reopen task
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      detailModal.onClose();
+                      setSelectedTask(null);
+                    }}
+                    className="pn-btn-secondary text-xs"
+                  >
+                    Close
+                  </button>
+                </div>
+              </ModalFooter>
+            </>
+          )}
+        </ModalContent>
+      </Modal>
+
+      {/* Delete task confirmation */}
+      <ConfirmModal
+        isOpen={deleteModal.isOpen}
+        onClose={() => {
+          deleteModal.onClose();
+          setTaskToDelete(null);
+        }}
+        onConfirm={confirmDeleteTask}
+        loading={actionBusy}
+        title="Delete task?"
+        description={`Are you sure you want to delete "${taskToDelete?.name || "this task"}"? This cannot be undone.`}
+        confirmLabel="Delete task"
+      />
+    </WorkspaceLayout>
+  );
+};
 
 export default Task;
-
